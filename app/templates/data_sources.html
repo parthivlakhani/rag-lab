@@ -1,0 +1,189 @@
+{% extends "base.html" %}
+{% block title %}Data sources · RAG Lab{% endblock %}
+{% block content %}
+<div class="space-y-6">
+  <div class="flex items-center justify-between">
+    <h1 class="text-2xl font-semibold">Data sources</h1>
+  </div>
+
+  <div class="rounded-lg border border-zinc-800 bg-zinc-900 p-5">
+    <h2 class="text-lg font-medium mb-3">Create data source</h2>
+    <p class="text-sm text-zinc-400 mb-3">
+      A data source is a named collection. Select multiple files at once, or add them in batches below.
+    </p>
+    <form id="create-ds-form" action="/api/data-sources" method="post" enctype="multipart/form-data" class="space-y-3">
+      <input name="name" placeholder="Data source name (e.g. 'Q4 Reports')" required
+             class="w-full rounded bg-zinc-950 border border-zinc-800 px-3 py-2 focus:outline-none focus:border-emerald-500" />
+
+      <div class="rounded border border-zinc-800 bg-zinc-950 p-3 space-y-2">
+        <div class="flex flex-wrap gap-2">
+          <button type="button" id="pick-files-btn"
+                  class="text-sm rounded border border-zinc-700 hover:border-emerald-500 px-3 py-1.5">
+            + Choose files
+          </button>
+          <button type="button" id="clear-files-btn"
+                  class="text-sm rounded border border-zinc-700 hover:border-red-500 text-zinc-400 px-3 py-1.5 hidden">
+            Clear all
+          </button>
+        </div>
+        <input id="file-input" name="files" type="file" multiple
+               accept=".pdf,.docx,.txt,.md,.html,.htm,.csv"
+               class="hidden" />
+        <p class="text-xs text-zinc-500">
+          Tip: hold <kbd class="px-1 rounded bg-zinc-800">Ctrl</kbd> (or <kbd class="px-1 rounded bg-zinc-800">Cmd</kbd> on Mac) to select multiple files in the dialog.
+          You can click “Choose files” again to add more.
+        </p>
+        <ul id="file-list" class="text-sm text-zinc-300 space-y-1 max-h-40 overflow-y-auto scroll-thin"></ul>
+        <p id="file-empty" class="text-xs text-zinc-500 italic">No files selected yet.</p>
+      </div>
+
+      <button type="submit" class="rounded bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-medium px-4 py-2">
+        Create data source
+      </button>
+    </form>
+    <p class="text-xs text-zinc-500 mt-2">Supported: pdf, docx, txt, md, html, csv</p>
+  </div>
+
+  <div class="space-y-4">
+    {% if items %}
+      {% for ds in items %}
+      <div class="rounded-lg border border-zinc-800 bg-zinc-900">
+        <div class="flex items-center justify-between p-4 border-b border-zinc-800">
+          <div>
+            <h3 class="font-medium">{{ ds.name }}</h3>
+            <p class="text-xs text-zinc-500 mt-0.5">
+              {{ ds.file_count }} file(s) · {{ '%.1f' % (ds.total_size_bytes / 1024) }} KB total · {{ ds.status }}
+            </p>
+          </div>
+          <form action="/api/data-sources/{{ ds.id }}/delete" method="post"
+                onsubmit="return confirm('Delete this data source and all its files? Pipelines using it will be affected.');">
+            <button class="text-xs text-red-400 hover:text-red-300">Delete all</button>
+          </form>
+        </div>
+
+        {% if ds.files %}
+        <table class="w-full text-sm">
+          <thead class="text-zinc-400 text-left">
+            <tr class="border-b border-zinc-800">
+              <th class="px-4 py-2">File</th>
+              <th class="px-4 py-2">Type</th>
+              <th class="px-4 py-2">Size</th>
+              <th class="px-4 py-2 text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for f in ds.files %}
+            <tr class="border-b border-zinc-800/60">
+              <td class="px-4 py-2">{{ f.filename }}</td>
+              <td class="px-4 py-2 uppercase text-zinc-400">{{ f.file_type }}</td>
+              <td class="px-4 py-2 text-zinc-400">{{ '%.1f' % (f.size_bytes / 1024) }} KB</td>
+              <td class="px-4 py-2 text-right">
+                <form action="/api/data-sources/{{ ds.id }}/files/{{ f.id }}/delete" method="post" class="inline"
+                      onsubmit="return confirm('Remove this file?');">
+                  <button class="text-xs text-red-400 hover:text-red-300">Remove</button>
+                </form>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% else %}
+        <div class="p-4 text-sm text-zinc-400">No files yet.</div>
+        {% endif %}
+
+        <div class="p-4 border-t border-zinc-800">
+          <form action="/api/data-sources/{{ ds.id }}/files" method="post" enctype="multipart/form-data"
+                class="flex flex-wrap gap-2 items-center add-files-form">
+            <input name="files" type="file" multiple required
+                   accept=".pdf,.docx,.txt,.md,.html,.htm,.csv"
+                   class="flex-1 min-w-[200px] rounded bg-zinc-950 border border-zinc-800 px-3 py-2 text-sm file:mr-2 file:py-1 file:px-2 file:rounded file:border-0 file:bg-zinc-800 file:text-zinc-200" />
+            <button type="submit" class="text-sm rounded border border-zinc-700 hover:border-emerald-500 px-3 py-1.5">
+              Add files
+            </button>
+          </form>
+        </div>
+      </div>
+      {% endfor %}
+    {% else %}
+    <div class="rounded-lg border border-zinc-800 bg-zinc-900 p-6 text-zinc-400 text-sm">
+      No data sources yet. Create one above.
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<script>
+(function () {
+  const form = document.getElementById("create-ds-form");
+  const fileInput = document.getElementById("file-input");
+  const pickBtn = document.getElementById("pick-files-btn");
+  const clearBtn = document.getElementById("clear-files-btn");
+  const fileList = document.getElementById("file-list");
+  const fileEmpty = document.getElementById("file-empty");
+  const dt = new DataTransfer();
+
+  function renderFiles() {
+    fileList.innerHTML = "";
+    const files = dt.files;
+    if (!files.length) {
+      fileEmpty.classList.remove("hidden");
+      clearBtn.classList.add("hidden");
+      return;
+    }
+    fileEmpty.classList.add("hidden");
+    clearBtn.classList.remove("hidden");
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i];
+      const li = document.createElement("li");
+      li.className = "flex items-center justify-between gap-2 py-0.5";
+      const sizeKb = (f.size / 1024).toFixed(1);
+      li.innerHTML = `
+        <span class="truncate">${f.name} <span class="text-zinc-500">(${sizeKb} KB)</span></span>
+        <button type="button" data-idx="${i}" class="text-xs text-red-400 hover:text-red-300 shrink-0">remove</button>`;
+      fileList.appendChild(li);
+    }
+    fileList.querySelectorAll("button[data-idx]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const idx = parseInt(btn.dataset.idx, 10);
+        const next = new DataTransfer();
+        for (let j = 0; j < dt.files.length; j++) {
+          if (j !== idx) next.items.add(dt.files[j]);
+        }
+        dt.items.clear();
+        for (let j = 0; j < next.files.length; j++) {
+          dt.items.add(next.files[j]);
+        }
+        fileInput.files = dt.files;
+        renderFiles();
+      });
+    });
+  }
+
+  pickBtn.addEventListener("click", () => fileInput.click());
+
+  fileInput.addEventListener("change", () => {
+    for (const f of fileInput.files) {
+      const dup = Array.from(dt.files).some((x) => x.name === f.name && x.size === f.size);
+      if (!dup) dt.items.add(f);
+    }
+    fileInput.files = dt.files;
+    renderFiles();
+  });
+
+  clearBtn.addEventListener("click", () => {
+    dt.items.clear();
+    fileInput.files = dt.files;
+    renderFiles();
+  });
+
+  form.addEventListener("submit", (e) => {
+    if (!dt.files.length) {
+      e.preventDefault();
+      alert("Please add at least one file.");
+      return;
+    }
+    fileInput.files = dt.files;
+  });
+})();
+</script>
+{% endblock %}

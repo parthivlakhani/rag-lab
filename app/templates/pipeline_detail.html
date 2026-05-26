@@ -1,0 +1,243 @@
+{% extends "base.html" %}
+{% block title %}{{ pipeline.name }} · RAG Lab{% endblock %}
+{% block content %}
+<div class="space-y-6">
+  <div class="flex items-center justify-between gap-3 flex-wrap">
+    <div>
+      <h1 class="text-2xl font-semibold">{{ pipeline.name }}</h1>
+      <div class="text-xs text-zinc-500 mt-1">
+        <span class="uppercase font-medium text-zinc-300">{{ pipeline.pipeline_type }}</span>
+        · LLM: {{ pipeline.llm_provider }}/{{ pipeline.llm_model }}
+        {% if pipeline.embedding_provider != 'none' %}
+          · Emb: {{ pipeline.embedding_provider }}/{{ pipeline.embedding_model }}
+        {% endif %}
+        {% if pipeline.data_sources %}
+          <br />Data sources:
+          {% for ds in pipeline.data_sources %}
+            <span class="text-zinc-400">{{ ds.name }} ({{ ds.file_count }} file{{ 's' if ds.file_count != 1 else '' }})</span>{% if not loop.last %}, {% endif %}
+          {% endfor %}
+        {% endif %}
+      </div>
+    </div>
+    <div class="flex items-center gap-2 flex-wrap">
+      <span class="text-xs px-2 py-1 rounded
+        {% if pipeline.status == 'ready' %}bg-emerald-900/40 text-emerald-300
+        {% elif pipeline.status == 'error' %}bg-red-900/40 text-red-300
+        {% elif pipeline.status == 'indexing' %}bg-sky-900/40 text-sky-300
+        {% else %}bg-amber-900/40 text-amber-300{% endif %}">
+        {{ pipeline.status }}
+      </span>
+      <form action="/api/pipelines/{{ pipeline.id }}/reindex" method="post">
+        <button class="text-xs rounded border border-zinc-700 hover:border-zinc-500 px-2 py-1">Reindex</button>
+      </form>
+      <form action="/api/pipelines/{{ pipeline.id }}/delete" method="post"
+            onsubmit="return confirm('Delete this pipeline permanently? Indexed data and chat history will be removed.');">
+        <button class="text-xs rounded border border-red-800 text-red-400 hover:bg-red-950/40 px-2 py-1">
+          Delete pipeline
+        </button>
+      </form>
+    </div>
+  </div>
+
+  {% if type_meta %}
+  <div class="rounded-lg border border-zinc-800 bg-zinc-900 p-4 text-sm text-zinc-300">
+    <div class="text-zinc-400 text-xs mb-1">About this pipeline</div>
+    {{ type_meta.description }}
+  </div>
+  {% endif %}
+
+  {% if pipeline.error_message %}
+  <div class="rounded border border-red-700 bg-red-950/40 text-red-200 px-4 py-3 text-sm">
+    {{ pipeline.error_message }}
+  </div>
+  {% endif %}
+
+  {% if pipeline.status != 'ready' %}
+  <div class="rounded border border-amber-700 bg-amber-950/40 text-amber-200 px-4 py-3 text-sm">
+    Pipeline is <strong>{{ pipeline.status }}</strong>. The chat will become available once indexing completes.
+    <button onclick="location.reload()" class="ml-2 underline">Refresh</button>
+  </div>
+  {% endif %}
+
+  <div class="rounded-lg border border-zinc-800 bg-zinc-900">
+    <div class="p-4 border-b border-zinc-800 flex items-center justify-between">
+      <h2 class="text-lg font-medium">Chat</h2>
+      <span class="text-xs text-zinc-500 truncate max-w-[50%]">Config: {{ pipeline.config }}</span>
+    </div>
+    <div id="messages" class="p-4 space-y-4 max-h-[60vh] overflow-y-auto scroll-thin">
+      {% for m in messages %}
+        {% if m.role == 'user' %}
+          <div class="flex justify-end">
+            <div class="bg-emerald-600/20 border border-emerald-700/40 rounded-2xl rounded-br-sm px-3 py-2 max-w-[85%]">
+              <div class="whitespace-pre-wrap text-sm">{{ m.content }}</div>
+            </div>
+          </div>
+        {% else %}
+          <div class="flex flex-col items-start gap-2 max-w-full">
+            <div class="bg-zinc-800/60 border border-zinc-700/50 rounded-2xl rounded-bl-sm px-3 py-2 max-w-[85%]">
+              <div class="whitespace-pre-wrap text-sm">{{ m.content }}</div>
+            </div>
+            {% if m.sources %}
+            <details class="text-xs text-zinc-400 max-w-full">
+              <summary class="cursor-pointer hover:text-zinc-200">Sources ({{ m.sources|length }})</summary>
+              <div class="mt-2 space-y-2">
+                {% for s in m.sources %}
+                <div class="rounded border border-zinc-800 bg-zinc-950 p-2">
+                  <div class="text-zinc-500 text-[11px] mb-1">[{{ loop.index }}] {{ s.metadata.get('source', 'doc') if s.metadata else '' }}{% if s.score %} · score={{ '%.3f' % s.score }}{% endif %}</div>
+                  <pre class="text-zinc-300 text-[12px]">{{ s.text[:800] }}{% if s.text|length > 800 %}…{% endif %}</pre>
+                </div>
+                {% endfor %}
+              </div>
+            </details>
+            {% endif %}
+            {% if m.trace %}
+            <details class="text-xs text-zinc-400">
+              <summary class="cursor-pointer hover:text-zinc-200">Trace</summary>
+              <pre class="mt-2 rounded border border-zinc-800 bg-zinc-950 p-2 text-zinc-300 text-[12px]">{{ m.trace | tojson(indent=2) }}</pre>
+            </details>
+            {% endif %}
+          </div>
+        {% endif %}
+      {% endfor %}
+    </div>
+    <form id="chat-form" class="border-t border-zinc-800 p-3 flex gap-2"
+          {% if pipeline.status != 'ready' %}data-disabled="true"{% endif %}>
+      <input id="question" name="question" autocomplete="off"
+             placeholder="Ask a question…"
+             {% if pipeline.status != 'ready' %}disabled{% endif %}
+             class="flex-1 rounded bg-zinc-950 border border-zinc-800 px-3 py-2 focus:outline-none focus:border-emerald-500" />
+      <button id="send-btn" type="submit"
+              {% if pipeline.status != 'ready' %}disabled{% endif %}
+              class="rounded bg-emerald-500 hover:bg-emerald-400 disabled:bg-zinc-700 text-zinc-950 px-4 font-medium">
+        Send
+      </button>
+    </form>
+  </div>
+</div>
+
+<script>
+  const PIPELINE_ID = {{ pipeline.id }};
+  const messagesEl = document.getElementById("messages");
+  const form = document.getElementById("chat-form");
+  const input = document.getElementById("question");
+  const sendBtn = document.getElementById("send-btn");
+
+  function escapeHtml(s) {
+    return (s ?? "").toString()
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  function appendUser(text) {
+    const wrap = document.createElement("div");
+    wrap.className = "flex justify-end";
+    wrap.innerHTML = `
+      <div class="bg-emerald-600/20 border border-emerald-700/40 rounded-2xl rounded-br-sm px-3 py-2 max-w-[85%]">
+        <div class="whitespace-pre-wrap text-sm">${escapeHtml(text)}</div>
+      </div>`;
+    messagesEl.appendChild(wrap);
+  }
+
+  function appendAssistant(answer, sources, trace) {
+    const wrap = document.createElement("div");
+    wrap.className = "flex flex-col items-start gap-2 max-w-full";
+    let srcHtml = "";
+    if (sources && sources.length) {
+      const items = sources.map((s, i) => {
+        const meta = s.metadata || {};
+        const src = meta.source || "doc";
+        const txt = (s.text || "").slice(0, 800);
+        const more = (s.text || "").length > 800 ? "…" : "";
+        const score = (s.score || 0).toFixed ? (s.score || 0).toFixed(3) : s.score;
+        return `
+          <div class="rounded border border-zinc-800 bg-zinc-950 p-2">
+            <div class="text-zinc-500 text-[11px] mb-1">[${i+1}] ${escapeHtml(src)} · score=${score}</div>
+            <pre class="text-zinc-300 text-[12px]">${escapeHtml(txt + more)}</pre>
+          </div>`;
+      }).join("");
+      srcHtml = `
+        <details class="text-xs text-zinc-400 max-w-full">
+          <summary class="cursor-pointer hover:text-zinc-200">Sources (${sources.length})</summary>
+          <div class="mt-2 space-y-2">${items}</div>
+        </details>`;
+    }
+    let traceHtml = "";
+    if (trace && trace.length) {
+      traceHtml = `
+        <details class="text-xs text-zinc-400">
+          <summary class="cursor-pointer hover:text-zinc-200">Trace</summary>
+          <pre class="mt-2 rounded border border-zinc-800 bg-zinc-950 p-2 text-zinc-300 text-[12px]">${escapeHtml(JSON.stringify(trace, null, 2))}</pre>
+        </details>`;
+    }
+    wrap.innerHTML = `
+      <div class="bg-zinc-800/60 border border-zinc-700/50 rounded-2xl rounded-bl-sm px-3 py-2 max-w-[85%]">
+        <div class="whitespace-pre-wrap text-sm">${escapeHtml(answer)}</div>
+      </div>
+      ${srcHtml}
+      ${traceHtml}`;
+    messagesEl.appendChild(wrap);
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+  }
+
+  function appendError(msg) {
+    const wrap = document.createElement("div");
+    wrap.className = "flex justify-start";
+    wrap.innerHTML = `
+      <div class="bg-red-950/40 border border-red-700/50 rounded-2xl rounded-bl-sm px-3 py-2 max-w-[85%] text-red-200 text-sm">
+        ${escapeHtml(msg)}
+      </div>`;
+    messagesEl.appendChild(wrap);
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+  }
+
+  function appendThinking() {
+    const wrap = document.createElement("div");
+    wrap.id = "thinking";
+    wrap.className = "flex justify-start";
+    wrap.innerHTML = `
+      <div class="bg-zinc-800/60 border border-zinc-700/50 rounded-2xl rounded-bl-sm px-3 py-2 max-w-[85%] text-sm text-zinc-400 italic">
+        thinking…
+      </div>`;
+    messagesEl.appendChild(wrap);
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+  }
+
+  if (form && !form.dataset.disabled) {
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const q = input.value.trim();
+      if (!q) return;
+      input.value = "";
+      sendBtn.disabled = true;
+      appendUser(q);
+      appendThinking();
+      try {
+        const r = await fetch(`/api/chat/${PIPELINE_ID}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ question: q }),
+        });
+        document.getElementById("thinking")?.remove();
+        if (!r.ok) {
+          const err = await r.json().catch(() => ({}));
+          appendError(err.detail || `Error ${r.status}`);
+        } else {
+          const data = await r.json();
+          appendAssistant(data.answer, data.sources, data.trace);
+        }
+      } catch (err) {
+        document.getElementById("thinking")?.remove();
+        appendError(err.message);
+      } finally {
+        sendBtn.disabled = false;
+        input.focus();
+      }
+    });
+  }
+
+  if (messagesEl) messagesEl.scrollTop = messagesEl.scrollHeight;
+
+  {% if pipeline.status in ['pending', 'indexing'] %}
+  setTimeout(() => location.reload(), 4000);
+  {% endif %}
+</script>
+{% endblock %}

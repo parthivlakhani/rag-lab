@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Settings · RAG Lab{% endblock %}
+{% block content %}
+<div class="space-y-6">
+  <h1 class="text-2xl font-semibold">Settings</h1>
+
+  <div class="rounded-lg border border-zinc-800 bg-zinc-900 p-5">
+    <h2 class="text-lg font-medium mb-1">API keys</h2>
+    <p class="text-sm text-zinc-400 mb-4">
+      Keys are encrypted at rest with Fernet (AES-128 in CBC mode + HMAC). Only the masked
+      version is ever rendered in the UI.
+    </p>
+    <form action="/api/keys" method="post" class="grid sm:grid-cols-4 gap-3">
+      <select name="provider" required
+              class="rounded bg-zinc-950 border border-zinc-800 px-3 py-2 focus:outline-none focus:border-emerald-500">
+        <option value="openai">openai</option>
+        <option value="anthropic">anthropic</option>
+        <option value="gemini">gemini</option>
+        <option value="openrouter">openrouter</option>
+        <option value="ollama">ollama</option>
+      </select>
+      <input name="label" placeholder="label (default)" value="default"
+             class="rounded bg-zinc-950 border border-zinc-800 px-3 py-2 focus:outline-none focus:border-emerald-500" />
+      <input name="api_key" placeholder="paste key…" required type="password"
+             class="rounded bg-zinc-950 border border-zinc-800 px-3 py-2 focus:outline-none focus:border-emerald-500" />
+      <button class="rounded bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-medium py-2">
+        Save key
+      </button>
+    </form>
+    <p class="text-xs text-zinc-500 mt-2">
+      OpenRouter: use your key from <a href="https://openrouter.ai/keys" class="text-emerald-400 hover:underline" target="_blank" rel="noopener">openrouter.ai/keys</a>.
+      For Ollama, no key is required.
+    </p>
+  </div>
+
+  <div class="rounded-lg border border-zinc-800 bg-zinc-900">
+    {% if keys %}
+    <table class="w-full text-sm">
+      <thead class="text-zinc-400 text-left">
+        <tr class="border-b border-zinc-800">
+          <th class="px-4 py-2">Provider</th>
+          <th class="px-4 py-2">Label</th>
+          <th class="px-4 py-2">Key</th>
+          <th class="px-4 py-2">Created</th>
+          <th class="px-4 py-2 text-right">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for k in keys %}
+        <tr class="border-b border-zinc-800/60">
+          <td class="px-4 py-2">{{ k.provider }}</td>
+          <td class="px-4 py-2">{{ k.label }}</td>
+          <td class="px-4 py-2 font-mono text-zinc-400">{{ k.masked_key or '—' }}</td>
+          <td class="px-4 py-2 text-zinc-400 text-xs">{{ k.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+          <td class="px-4 py-2 text-right">
+            <form action="/api/keys/{{ k.id }}/delete" method="post" class="inline"
+                  onsubmit="return confirm('Delete this key?');">
+              <button class="text-xs text-red-400 hover:text-red-300">Delete</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="p-6 text-zinc-400 text-sm">No API keys saved yet.</div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

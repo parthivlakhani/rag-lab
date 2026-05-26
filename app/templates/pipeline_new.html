@@ -1,0 +1,171 @@
+{% extends "base.html" %}
+{% block title %}New pipeline · RAG Lab{% endblock %}
+{% block content %}
+<div class="space-y-6">
+  <h1 class="text-2xl font-semibold">New pipeline</h1>
+
+  {% if not sources %}
+    <div class="rounded border border-amber-700 bg-amber-950/40 text-amber-200 px-4 py-3 text-sm">
+      You need at least one data source.
+      <a href="/data-sources" class="underline">Create a data source</a> first.
+    </div>
+  {% else %}
+  <form action="/api/pipelines" method="post" id="pipeline-form" class="grid lg:grid-cols-2 gap-6">
+    <!-- Left column: pipeline type -->
+    <div class="rounded-lg border border-zinc-800 bg-zinc-900 p-5 space-y-3">
+      <h2 class="text-lg font-medium">Pipeline type</h2>
+      <div class="space-y-2 max-h-[480px] overflow-y-auto scroll-thin pr-1">
+        {% for t in pipeline_types %}
+        <label class="block rounded border border-zinc-800 hover:border-emerald-500 cursor-pointer p-3 has-[:checked]:border-emerald-500 has-[:checked]:bg-emerald-950/20">
+          <div class="flex items-start gap-3">
+            <input type="radio" name="pipeline_type" value="{{ t.type_id }}"
+                   class="mt-1"
+                   {% if loop.first %}checked{% endif %}
+                   data-requires-emb="{{ 'true' if t.requires_embeddings else 'false' }}"
+                   data-config='{{ t.default_config | tojson }}' />
+            <div>
+              <div class="font-medium">{{ t.display_name }}
+                {% if not t.requires_embeddings %}<span class="ml-1 text-xs text-amber-300">no-embed</span>{% endif %}
+              </div>
+              <div class="text-xs text-zinc-400 mt-0.5">{{ t.description }}</div>
+            </div>
+          </div>
+        </label>
+        {% endfor %}
+      </div>
+    </div>
+
+    <!-- Right column: config -->
+    <div class="rounded-lg border border-zinc-800 bg-zinc-900 p-5 space-y-4">
+      <div>
+        <label class="block text-sm text-zinc-400 mb-1">Pipeline name</label>
+        <input name="name" required
+               class="w-full rounded bg-zinc-950 border border-zinc-800 px-3 py-2 focus:outline-none focus:border-emerald-500"
+               placeholder="e.g. Hybrid RAG over Annual Report" />
+      </div>
+
+      <div>
+        <label class="block text-sm text-zinc-400 mb-1">Data sources <span class="text-zinc-500">(select one or more)</span></label>
+        <div class="rounded border border-zinc-800 bg-zinc-950 max-h-48 overflow-y-auto scroll-thin p-2 space-y-1">
+          {% for ds in sources %}
+          <label class="flex items-start gap-2 p-2 rounded hover:bg-zinc-900 cursor-pointer">
+            <input type="checkbox" name="data_source_ids" value="{{ ds.id }}"
+                   class="mt-0.5" {% if loop.first %}checked{% endif %} />
+            <span class="text-sm">
+              <span class="font-medium">{{ ds.name }}</span>
+              <span class="text-zinc-500 text-xs block">
+                {{ ds.file_count }} file(s)
+                {% if ds.files %} — {{ ds.files | map(attribute='filename') | join(', ') }}{% endif %}
+              </span>
+            </span>
+          </label>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-sm text-zinc-400 mb-1">LLM provider</label>
+          <select name="llm_provider" id="llm_provider" required
+                  class="w-full rounded bg-zinc-950 border border-zinc-800 px-3 py-2 focus:outline-none focus:border-emerald-500">
+            {% for prov in llm_providers.keys() %}
+              <option value="{{ prov }}">{{ prov }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label class="block text-sm text-zinc-400 mb-1">LLM model</label>
+          <input name="llm_model" id="llm_model" required
+                 class="w-full rounded bg-zinc-950 border border-zinc-800 px-3 py-2 focus:outline-none focus:border-emerald-500" />
+        </div>
+      </div>
+
+      <div id="embedding-section" class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-sm text-zinc-400 mb-1">Embedding provider</label>
+          <select name="embedding_provider" id="embedding_provider"
+                  class="w-full rounded bg-zinc-950 border border-zinc-800 px-3 py-2 focus:outline-none focus:border-emerald-500">
+            {% for prov in embedding_providers.keys() %}
+              <option value="{{ prov }}">{{ prov }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label class="block text-sm text-zinc-400 mb-1">Embedding model</label>
+          <input name="embedding_model" id="embedding_model"
+                 class="w-full rounded bg-zinc-950 border border-zinc-800 px-3 py-2 focus:outline-none focus:border-emerald-500" />
+        </div>
+      </div>
+
+      <div>
+        <h3 class="text-sm font-medium text-zinc-300 mb-2">Pipeline config</h3>
+        <div id="config-fields" class="grid grid-cols-2 gap-3"></div>
+      </div>
+
+      <button type="submit" class="w-full rounded bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-medium py-2">
+        Create &amp; index
+      </button>
+    </div>
+  </form>
+  {% endif %}
+</div>
+
+<script>
+  const LLM_MODELS = {{ llm_providers | tojson }};
+  const EMB_MODELS = {{ embedding_providers | tojson }};
+
+  function setFirstModel(selectId, inputId, mapping) {
+    const sel = document.getElementById(selectId);
+    const inp = document.getElementById(inputId);
+    if (!sel || !inp) return;
+    const list = mapping[sel.value] || [];
+    if (list.length) inp.value = list[0];
+    sel.addEventListener("change", () => {
+      const l = mapping[sel.value] || [];
+      if (l.length) inp.value = l[0];
+    });
+  }
+
+  function renderConfig(defaultConfig) {
+    const container = document.getElementById("config-fields");
+    container.innerHTML = "";
+    Object.entries(defaultConfig || {}).forEach(([key, meta]) => {
+      const wrap = document.createElement("div");
+      wrap.innerHTML = `
+        <label class="block text-sm text-zinc-400 mb-1">${meta.label}</label>
+        <input name="${key}" value="${meta.default ?? ""}"
+               type="${meta.type === 'int' ? 'number' : 'text'}"
+               class="w-full rounded bg-zinc-950 border border-zinc-800 px-3 py-2 focus:outline-none focus:border-emerald-500" />
+      `;
+      container.appendChild(wrap);
+    });
+  }
+
+  function syncTypeChange() {
+    const checked = document.querySelector('input[name="pipeline_type"]:checked');
+    if (!checked) return;
+    const requiresEmb = checked.dataset.requiresEmb === "true";
+    document.getElementById("embedding-section").style.display = requiresEmb ? "" : "none";
+    const empInputs = document.querySelectorAll("#embedding-section input, #embedding-section select");
+    empInputs.forEach(el => { el.required = requiresEmb; });
+    let cfg = {};
+    try { cfg = JSON.parse(checked.dataset.config); } catch (e) {}
+    renderConfig(cfg);
+  }
+
+  document.getElementById("pipeline-form")?.addEventListener("submit", (e) => {
+    const checked = document.querySelectorAll('input[name="data_source_ids"]:checked');
+    if (!checked.length) {
+      e.preventDefault();
+      alert("Select at least one data source.");
+    }
+  });
+
+  document.querySelectorAll('input[name="pipeline_type"]').forEach(el => {
+    el.addEventListener("change", syncTypeChange);
+  });
+  setFirstModel("llm_provider", "llm_model", LLM_MODELS);
+  setFirstModel("embedding_provider", "embedding_model", EMB_MODELS);
+  syncTypeChange();
+</script>
+{% endblock %}

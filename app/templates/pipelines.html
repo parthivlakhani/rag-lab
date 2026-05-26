@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Pipelines · RAG Lab{% endblock %}
+{% block content %}
+<div class="space-y-6">
+  <div class="flex items-center justify-between">
+    <h1 class="text-2xl font-semibold">Pipelines</h1>
+    <a href="/pipelines/new" class="rounded bg-emerald-500 hover:bg-emerald-400 text-zinc-950 px-3 py-1.5 text-sm font-medium">
+      + New pipeline
+    </a>
+  </div>
+
+  <div class="rounded-lg border border-zinc-800 bg-zinc-900">
+    {% if items %}
+    <ul class="divide-y divide-zinc-800">
+      {% for p in items %}
+      <li class="p-4 flex items-center justify-between">
+        <div>
+          <a href="/pipelines/{{ p.id }}" class="font-medium hover:text-emerald-400">{{ p.name }}</a>
+          <div class="text-xs text-zinc-500 mt-0.5">
+            <span class="uppercase">{{ p.pipeline_type }}</span>
+            {% if p.data_sources %}
+              · sources: {{ p.data_sources | map(attribute='name') | join(', ') }}
+            {% endif %}
+            · {{ p.llm_provider }}/{{ p.llm_model }}
+            {% if p.embedding_provider != 'none' %}
+              · emb: {{ p.embedding_provider }}/{{ p.embedding_model }}
+            {% endif %}
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="text-xs px-2 py-0.5 rounded
+            {% if p.status == 'ready' %}bg-emerald-900/40 text-emerald-300
+            {% elif p.status == 'error' %}bg-red-900/40 text-red-300
+            {% elif p.status == 'indexing' %}bg-sky-900/40 text-sky-300
+            {% else %}bg-amber-900/40 text-amber-300{% endif %}">
+            {{ p.status }}
+          </span>
+          <form action="/api/pipelines/{{ p.id }}/delete" method="post" class="inline"
+                onsubmit="return confirm('Delete this pipeline permanently?');">
+            <button type="submit" class="text-xs rounded border border-red-800 text-red-400 hover:bg-red-950/40 px-2 py-0.5">
+              Delete
+            </button>
+          </form>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <div class="p-6 text-zinc-400 text-sm">No pipelines yet.</div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

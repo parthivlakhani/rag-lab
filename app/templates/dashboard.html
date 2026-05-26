@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Dashboard · RAG Lab{% endblock %}
+{% block content %}
+<div class="space-y-8">
+  <div>
+    <h1 class="text-2xl font-semibold">Welcome back</h1>
+    <p class="text-zinc-400 mt-1">Build, compare, and learn RAG pipelines on your own data.</p>
+  </div>
+
+  <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+    <a href="/data-sources" class="rounded-lg border border-zinc-800 bg-zinc-900 p-5 hover:border-emerald-500 transition">
+      <div class="text-sm text-zinc-400">Data sources</div>
+      <div class="text-3xl font-semibold mt-1">{{ ds_count }}</div>
+      <div class="text-xs text-zinc-500 mt-2">Manage collections →</div>
+    </a>
+    <a href="/pipelines" class="rounded-lg border border-zinc-800 bg-zinc-900 p-5 hover:border-emerald-500 transition">
+      <div class="text-sm text-zinc-400">Pipelines</div>
+      <div class="text-3xl font-semibold mt-1">{{ pipeline_count }}</div>
+      <div class="text-xs text-zinc-500 mt-2">Manage pipelines →</div>
+    </a>
+    <a href="/settings" class="rounded-lg border border-zinc-800 bg-zinc-900 p-5 hover:border-emerald-500 transition">
+      <div class="text-sm text-zinc-400">API keys</div>
+      <div class="text-3xl font-semibold mt-1">{{ key_count }}</div>
+      <div class="text-xs text-zinc-500 mt-2">Configure providers →</div>
+    </a>
+  </div>
+
+  <div class="rounded-lg border border-zinc-800 bg-zinc-900">
+    <div class="flex items-center justify-between p-4 border-b border-zinc-800">
+      <h2 class="text-lg font-medium">Recent pipelines</h2>
+      <a href="/pipelines/new" class="text-sm rounded bg-emerald-500 hover:bg-emerald-400 text-zinc-950 px-3 py-1.5 font-medium">+ New pipeline</a>
+    </div>
+    {% if pipelines %}
+    <ul class="divide-y divide-zinc-800">
+      {% for p in pipelines %}
+      <li class="p-4 flex items-center justify-between">
+        <div>
+          <a href="/pipelines/{{ p.id }}" class="font-medium hover:text-emerald-400">{{ p.name }}</a>
+          <div class="text-xs text-zinc-500 mt-0.5">{{ p.pipeline_type }} · {{ p.llm_provider }}/{{ p.llm_model }}</div>
+        </div>
+        <span class="text-xs px-2 py-0.5 rounded
+          {% if p.status == 'ready' %}bg-emerald-900/40 text-emerald-300
+          {% elif p.status == 'error' %}bg-red-900/40 text-red-300
+          {% else %}bg-amber-900/40 text-amber-300{% endif %}">
+          {{ p.status }}
+        </span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <div class="p-6 text-zinc-400 text-sm">
+      No pipelines yet. <a href="/data-sources" class="text-emerald-400 hover:underline">Create a data source</a>,
+      <a href="/settings" class="text-emerald-400 hover:underline">add an API key</a>, then
+      <a href="/pipelines/new" class="text-emerald-400 hover:underline">create a pipeline</a>.
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
